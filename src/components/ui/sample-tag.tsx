@@ -1,4 +1,6 @@
-import { site } from "@/content/site";
+"use client";
+
+import { useSite } from "@/components/layout/site-context";
 import { cn } from "@/lib/utils";
 
 type SampleTagProps = {
@@ -9,10 +11,11 @@ type SampleTagProps = {
 };
 
 /**
- * Marks stand-in content while the site is in preview mode (site.preview).
+ * Marks stand-in content while the site is in preview mode (Website settings in the admin panel).
  * Renders nothing once preview mode is switched off.
  */
 export function SampleTag({ label = "Sample", className, tone = "dark" }: SampleTagProps) {
+  const site = useSite();
   if (!site.preview) return null;
   return (
     <span

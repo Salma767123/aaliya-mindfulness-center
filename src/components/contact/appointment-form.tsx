@@ -3,10 +3,10 @@
 import { useRef, useState, type FormEvent, type ReactNode } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import type { Enquiry } from "@/types/content";
-import { site } from "@/content/site";
 import { submitEnquiry } from "@/lib/enquiries";
 import { EASE_OUT } from "@/lib/motion";
 import { cn } from "@/lib/utils";
+import { useSite } from "@/components/layout/site-context";
 import { Button } from "@/components/ui/button";
 import { CheckIcon } from "@/components/ui/icons";
 import { SelectField } from "@/components/ui/select-field";
@@ -29,11 +29,14 @@ function validate(fields: Fields): Errors {
 
 /**
  * Appointment request form. Validates in the browser and hands the enquiry to
- * submitEnquiry (src/lib/enquiries.ts). Until a backend endpoint is configured
- * nothing is sent, and the confirmation says so plainly.
+ * submitEnquiry (src/lib/enquiries.ts), which posts it to the site's API. The
+ * server checks it again, saves it for the admin panel and notifies the center.
  */
 export function AppointmentForm({ services }: { services: string[] }) {
+  const site = useSite();
   const formRef = useRef<HTMLFormElement>(null);
+  /** A field visitors never see or fill in; automated form-fillers do. */
+  const trap = useRef<HTMLInputElement>(null);
   const [fields, setFields] = useState<Fields>(EMPTY);
   const [errors, setErrors] = useState<Errors>({});
   const [status, setStatus] = useState<Status>("idle");
@@ -56,11 +59,13 @@ export function AppointmentForm({ services }: { services: string[] }) {
     }
 
     setStatus("sending");
-    const result = await submitEnquiry(fields);
+    const result = await submitEnquiry({ ...fields, website: trap.current?.value ?? "" });
     if (result.ok) {
       setDelivered(result.delivered);
       setStatus("sent");
     } else {
+      // the server checks everything again; show what it found beside the field
+      if (result.fields) setErrors(result.fields);
       setFailure(result.error);
       setStatus("failed");
     }
@@ -94,8 +99,8 @@ export function AppointmentForm({ services }: { services: string[] }) {
             ) : (
               <>
                 <p className="lede mt-5 max-w-md text-ink-soft">
-                  This preview of the website is not connected to our inbox yet, so your request has not been
-                  sent. Please call us to book your consultation.
+                  Our online form is unavailable at the moment, so your request has not been sent. Please call
+                  us to book your consultation.
                 </p>
                 <div className="mt-8">
                   <Button href={site.phone.href} icon={false}>{`Call ${site.phone.display}`}</Button>
@@ -213,7 +218,19 @@ export function AppointmentForm({ services }: { services: string[] }) {
               </Field>
             </div>
 
-            <div className="mt-9">
+            <p className="mt-4 text-[0.84rem] leading-relaxed text-ink-mute">
+              A few lines are enough. There is no need to share medical details here; we will talk in private.
+            </p>
+
+            {/* not for people: hidden from sight, from the keyboard and from screen readers */}
+            <div aria-hidden className="absolute left-[-200vw] top-auto size-px overflow-hidden">
+              <label>
+                Website
+                <input ref={trap} type="text" name="website" tabIndex={-1} autoComplete="off" defaultValue="" />
+              </label>
+            </div>
+
+            <div className="mt-7">
               <label className="flex cursor-pointer items-start gap-3.5 text-[0.92rem] leading-relaxed text-ink-soft">
                 <input
                   type="checkbox"
@@ -234,7 +251,10 @@ export function AppointmentForm({ services }: { services: string[] }) {
                 >
                   <CheckIcon className={cn("size-3.5 transition-opacity", fields.consent ? "opacity-100" : "opacity-0")} />
                 </span>
-                <span>I agree to be contacted by {site.name} about this request.</span>
+                <span>
+                  I agree to be contacted by {site.name} about this request, and to these details being kept for
+                  that purpose.
+                </span>
               </label>
               {errors.consent ? (
                 <p id="error-consent" className="mt-2 pl-[2.1rem] text-[0.82rem] text-alert">

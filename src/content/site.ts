@@ -50,21 +50,31 @@ export const site = {
 export const navigation = [
   { label: "Home", href: "/" },
   { label: "About", href: "/about" },
-  { label: "Videos", href: "/videos" },
+  { label: "Gallery", href: "/gallery" },
   { label: "Blogs", href: "/blogs" },
   { label: "Portfolio", href: "/portfolio" },
   { label: "Contact", href: "/contact" },
 ] as const;
 
+type WithWhatsApp = { whatsapp: { number: string; message: string } };
+type WithAddress = { address: { mapQuery: string; mapUrl?: string } };
+
 /** A link that opens a WhatsApp chat with the center, with the opening message filled in. */
-export function whatsappUrl(message: string = site.whatsapp.message) {
-  return `https://wa.me/${site.whatsapp.number}?text=${encodeURIComponent(message)}`;
+export function whatsappUrl(settings: WithWhatsApp = site, message: string = settings.whatsapp.message) {
+  return `https://wa.me/${settings.whatsapp.number}?text=${encodeURIComponent(message)}`;
 }
 
-export function mapEmbedUrl() {
-  return `https://www.google.com/maps?q=${encodeURIComponent(site.address.mapQuery)}&output=embed`;
+/**
+ * The map shown on the Contact page. With a point from the Google Maps link set
+ * in the panel (see mapPlace in src/lib/map.ts) the map opens on that exact
+ * place; without one it searches for the address.
+ */
+export function mapEmbedUrl(settings: WithAddress = site, place?: string | null) {
+  const query = place ? `${place}&z=16` : encodeURIComponent(settings.address.mapQuery);
+  return `https://www.google.com/maps?q=${query}&output=embed`;
 }
 
-export function mapLinkUrl() {
-  return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(site.address.mapQuery)}`;
+/** The center on Google Maps: the link set in the admin panel, or a search for the address. */
+export function mapLinkUrl(settings: WithAddress = site) {
+  return settings.address.mapUrl || `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(settings.address.mapQuery)}`;
 }

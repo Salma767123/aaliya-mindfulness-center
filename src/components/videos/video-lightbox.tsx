@@ -18,9 +18,9 @@ type VideoLightboxProps = {
 };
 
 /**
- * Full-screen player. Plays the linked YouTube video (privacy-enhanced embed);
- * entries without a `youtubeId` show their poster and say that no video is
- * linked yet, so sample entries never pretend to play.
+ * Full-screen player. Plays the entry's video: a YouTube link (privacy-enhanced
+ * embed), a Vimeo link, or a file uploaded from the admin panel. Entries with no
+ * video show their poster and say that none is linked yet, so they never pretend to play.
  */
 export function VideoLightbox({ video, onClose }: VideoLightboxProps) {
   const lenis = useLenis();
@@ -101,6 +101,27 @@ export function VideoLightbox({ video, onClose }: VideoLightboxProps) {
                   allowFullScreen
                   className="absolute inset-0 size-full"
                 />
+              ) : video.vimeoId ? (
+                <iframe
+                  src={`https://player.vimeo.com/video/${video.vimeoId}?autoplay=1&dnt=1`}
+                  title={video.title}
+                  allow="autoplay; fullscreen; picture-in-picture"
+                  allowFullScreen
+                  className="absolute inset-0 size-full"
+                />
+              ) : video.fileUrl ? (
+                // a video uploaded from the admin panel, played by the browser itself
+                <video
+                  src={video.fileUrl}
+                  poster={video.poster.src}
+                  controls
+                  autoPlay
+                  playsInline
+                  preload="metadata"
+                  className="absolute inset-0 size-full bg-ink object-contain"
+                >
+                  <track kind="captions" />
+                </video>
               ) : (
                 <>
                   <Image src={video.poster.src} alt="" fill sizes="(min-width: 1100px) 1024px, 100vw" className="object-cover" />
@@ -111,8 +132,7 @@ export function VideoLightbox({ video, onClose }: VideoLightboxProps) {
                         This video has not been linked yet.
                       </p>
                       <p className="mt-4 text-[0.95rem] leading-relaxed text-emerald-100/80">
-                        This is a sample entry. Once a YouTube video is added from the admin panel, it will play
-                        here.
+                        Once a video is added to this entry from the admin panel, it will play here.
                       </p>
                     </div>
                   </div>

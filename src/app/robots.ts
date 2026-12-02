@@ -1,9 +1,11 @@
 import type { MetadataRoute } from "next";
-import { site } from "@/content/site";
+import { getSite } from "@/lib/api";
 
-export default function robots(): MetadataRoute.Robots {
+export default async function robots(): Promise<MetadataRoute.Robots> {
+  const site = await getSite();
   return {
-    rules: { userAgent: "*", allow: "/" },
+    // the admin panel and the APIs are not pages for search engines
+    rules: { userAgent: "*", allow: "/", disallow: ["/admin", "/api/"] },
     sitemap: `${site.url}/sitemap.xml`,
   };
 }

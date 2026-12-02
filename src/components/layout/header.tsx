@@ -5,7 +5,8 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { AnimatePresence, motion, useMotionValueEvent, useScroll } from "motion/react";
 import { useLenis } from "lenis/react";
-import { navigation, site } from "@/content/site";
+import { navigation } from "@/content/site";
+import { useSite } from "./site-context";
 import { EASE_OUT } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
@@ -17,6 +18,7 @@ function isActive(pathname: string, href: string) {
 }
 
 export function Header() {
+  const site = useSite();
   const pathname = usePathname();
   const { scrollY } = useScroll();
   const [scrolled, setScrolled] = useState(false);
@@ -117,6 +119,7 @@ export function Header() {
 }
 
 function MobileMenu({ open, pathname, onClose }: { open: boolean; pathname: string; onClose: () => void }) {
+  const site = useSite();
   const lenis = useLenis();
   const firstLink = useRef<HTMLAnchorElement>(null);
 

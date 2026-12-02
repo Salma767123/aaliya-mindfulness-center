@@ -1,24 +1,57 @@
-# Aaliya Mindfulness Center — website (Phase 1, frontend)
+# Aaliya Mindfulness Center — website and admin panel
 
-Marketing website for Aaliya Mindfulness Center, Madurai. This phase is the complete public frontend. The admin panel, database and enquiry delivery come in Phase 2.
+The website of Aaliya Mindfulness Center, Madurai, with the database, API and admin panel that manage its content. Everything lives in this one Next.js project: the public site, the REST API under `/api` and the admin panel under `/admin`.
 
 ## Stack
 
 - Next.js 16 (App Router, Cache Components, Partial Prefetching), React 19, TypeScript
 - Tailwind CSS 4, with design tokens in `src/app/globals.css`
 - Motion (`motion/react`) for scroll and interaction animation, Lenis for smooth scrolling
-- React `<ViewTransition>` for page transitions and shared-image morphs
+- Postgres with Drizzle ORM; migrations in `drizzle/`
+- Vercel Blob for uploaded pictures and videos in production, local disk in development
+- zod for request validation, nodemailer for email, sharp for image processing, Tiptap for the article editor
 
 > This Next.js version differs from older releases. Read `AGENTS.md` and the bundled docs in `node_modules/next/dist/docs/` before changing framework-level code.
+
+## Running it locally
+
+```bash
+cp .env.example .env.local     # then fill in APP_SECRET and ADMIN_SETUP_TOKEN
+npm install
+npm run db:dev                 # terminal 1: a local Postgres, kept in .data/postgres
+npm run db:setup               # once: creates the tables and loads the starting content
+npm run dev                    # terminal 2: the site on http://localhost:3000
+```
+
+Open `http://localhost:3000/admin/setup`, enter the `ADMIN_SETUP_TOKEN` from `.env.local` and create the first administrator. After that, sign in at `/admin/login`.
+
+Without `DATABASE_URL` the public site still builds and runs on its built-in content (`src/content/`), and the admin panel says that the database is not connected.
 
 ## Commands
 
 ```bash
-npm run dev     # development server
-npm run build   # production build
-npm run start   # serve the production build
-npm run lint    # ESLint
+npm run dev            # development server
+npm run build          # applies pending migrations (when DATABASE_URL is set), then builds
+npm run start          # serve the production build
+npm run lint           # ESLint
+npm run db:dev         # local Postgres for development (port 54329)
+npm run db:setup       # apply migrations and fill empty tables with the starting content
+npm run db:generate    # after changing src/server/db/schema.ts: write a new migration
+npm run admin:create   # create an administrator, or reset one's password, from the terminal
 ```
+
+## Deploying on Vercel
+
+1. **Database**: in the Vercel project, open Storage and add a Postgres database (Neon). Make sure `DATABASE_URL` is set for the project.
+2. **Uploads**: in Storage, add a Blob store and connect it to the project. This sets `BLOB_READ_WRITE_TOKEN`.
+3. **Secrets**: under Settings > Environment Variables add `APP_SECRET` (`openssl rand -base64 48`) and `ADMIN_SETUP_TOKEN` (`openssl rand -hex 24`).
+4. **Deploy**. The build creates the tables and loads the starting content.
+5. Open `/admin/setup` on the live site, enter the setup token and create the administrator. The setup page closes for good once an administrator exists.
+6. In the admin panel, open Email settings and enter the SMTP details so enquiry notifications and password-reset emails can be sent.
+
+`NEXT_PUBLIC_SITE_URL` is optional on Vercel: the production domain is used when it is not set. Set it when a custom domain is added. `vercel.json` pins the framework to Next.js and must stay.
+
+A forgotten password is reset by email from `/admin/forgot`, or from a terminal that has the production `DATABASE_URL`: `npm run admin:create`.
 
 ## Pages
 
@@ -26,50 +59,91 @@ npm run lint    # ESLint
 | --- | --- |
 | `/` | Home: hero, vision, therapist intro, services, reasons, approach, mindful moment, videos, portfolio, blog, testimonials, call to action |
 | `/about` | The practice, therapist profile, philosophy, values, vision |
-| `/videos` | Featured video, topic filters, library, player |
+| `/gallery` | Two sections. Photos: a wall of full rows filtered by album, with a full-screen viewer. Videos: featured video, topics, library, player. The old `/videos` address redirects here |
 | `/blogs`, `/blogs/[slug]` | Article list with search and filters; article page with related articles |
 | `/portfolio`, `/portfolio/[slug]` | Professional work, filterable; detail page with gallery |
 | `/contact` | Contact details, appointment request form, map |
+| `/admin` | The admin panel (sign-in required) |
+
+## Admin panel
+
+| Screen | What it manages |
+| --- | --- |
+| Dashboard | Counts and recent enquiries, read from the database; notices about anything unfinished |
+| Enquiries | Requests from the contact form: search, filter by status and date, status, private notes |
+| Services, Portfolio | Create, edit, order, publish or hide, delete |
+| Gallery | One entry with a tab for each section of the Gallery page. Photos: add one or drop many at once, caption, album, order, publish or hide. Videos: YouTube or Vimeo link or an uploaded file, topic, featured |
+| Blog articles, Blog categories | Rich-text articles with drafts, scheduling, categories and per-article SEO |
+| Testimonials | Published only when the person's permission is confirmed |
+| About page, Home page | The text of the About page and of the home page sections |
+| Media library | Uploaded pictures and videos, with where each one is used |
+| SEO | Title, description and share picture for each page |
+| Website settings | Name, contact details, opening hours, social links, logo, favicon, preview mode |
+| Email settings | SMTP details, connection test and test email |
+| My account | Name, email, password, signing out other devices |
+
+Section headings and the short labels inside the animated sections are part of the design and stay in the code.
+
+## API
+
+All responses share one shape: `{ ok: true, data, meta? }` or `{ ok: false, error: { code, message, fields? } }`.
+
+| Path | Access | Purpose |
+| --- | --- | --- |
+| `GET /api/public/...` | Public | Published content only: `services`, `gallery` (photos and videos together), `videos`, `posts`, `posts/<slug>`, `posts/featured`, `post-categories`, `portfolio`, `portfolio/<slug>`, `testimonials`, `about`, `settings`, `seo/<page>` |
+| `POST /api/enquiries` | Public, rate limited | Saves an appointment request, then sends the notification email |
+| `/api/auth/<action>` | Mixed | `login`, `logout`, `me`, `setup`, `password`, `profile`, `forgot`, `reset` |
+| `/api/admin/<resource>` | Signed-in administrators | List, create, read, update, delete and reorder for `services`, `gallery-images`, `videos`, `posts`, `post-categories`, `portfolio`, `testimonials`, `enquiries` |
+| `/api/admin/blocks/<key>`, `seo`, `settings/<group>`, `dashboard`, `media` | Signed-in administrators | Page text, SEO, settings, statistics, uploads |
+
+## Security
+
+- Passwords are hashed with scrypt; they are never stored or logged in plain text. There are no administrator credentials in the source.
+- Sessions are random tokens kept only as a hash in the database, in an HttpOnly, SameSite cookie. Every admin API checks the session on the server; `src/proxy.ts` additionally keeps signed-out visitors away from `/admin`.
+- Requests that change data must come from the site's own origin.
+- Sign-in, setup, password reset and the contact form are rate limited (in the database, so limits hold across serverless instances).
+- The SMTP password is encrypted with AES-256-GCM using a key derived from `APP_SECRET`, and is never returned by any API.
+- Enquiries and their notes are reachable only through the admin API. An enquiry is saved before any email is attempted, so a mail failure never loses it.
+- Uploads are checked by content, not by file name; pictures are re-encoded, and SVG is refused.
+- Article text is stored as structured data and rendered without raw HTML.
+- Changes made in the admin panel are recorded in `audit_log`.
 
 ## Where things live
 
 ```
 src/
-  app/                 routes, layout, global styles, sitemap, robots
-  components/
-    layout/            header, footer, preloader, page transition, providers, call to action
-    motion/            reusable animation primitives (Reveal, SplitHeading, Parallax, Wipe, Marquee ...)
-    ui/                button, icons, eyebrow, logo, filter chips, sample tag
-    home/ about/ videos/ blog/ portfolio/ contact/   page sections
-  content/             all site content as typed data (services, posts, videos, portfolio, site settings)
+  app/
+    (site)/            the public pages
+    admin/             the admin panel routes
+    api/               REST API: public, enquiries, auth, admin
+    media/             serves locally stored uploads in development
+  admin/               admin panel screens and components (client side)
+  server/              database, auth, mail, media, storage, resource definitions
+    db/schema.ts       the database tables
+    resources.ts       what each managed content type accepts
+    content/           reads for the public site, the starting content, mappers
+  components/          the website's sections and UI
+  content/             the built-in content: the starting point and the fallback
   lib/api.ts           data access layer: the only place pages read content from
   lib/enquiries.ts     appointment form submission
+  lib/rich-text.ts     the article format: cleaning and conversion
+  proxy.ts             keeps signed-out visitors away from /admin
   types/content.ts     content models
-public/brand/          the supplied logo (full lockup and emblem)
+drizzle/               database migrations
+scripts/               local database, setup and administrator scripts
+public/brand/          the supplied logo and icons
 public/images/         photography (see IMAGE-CREDITS.md)
 ```
+
+Pages read everything through `src/lib/api.ts`. Reads are cached and tagged; saving in the admin panel invalidates the matching tag, so a change appears on the site within a few seconds.
 
 ## Content and placeholders
 
 Real content from the brochure: services, reasons to choose the center, values, achievements, vision, tagline, address and phone.
 
-Not supplied, and left as clearly marked placeholders rather than invented: therapist name, portrait and qualifications, opening hours, email, social links, testimonials, videos, blog articles and portfolio details.
+Not supplied, and left as clearly marked placeholders rather than invented: therapist name, portrait and qualifications, opening hours, email, social links, testimonials, videos, blog articles and portfolio details. All of these can now be entered in the admin panel.
 
-`site.preview` in `src/content/site.ts` controls preview mode. While it is `true`:
-
-- stand-in content carries a small "Sample" mark;
-- the appointment form tells the visitor that it is not connected and asks them to call.
-
-Set it to `false` once real content and the backend are in place.
-
-To play a real video, set `youtubeId` on an entry in `src/content/videos.ts`.
-
-## Phase 2 integration points
-
-- **Data**: replace the function bodies in `src/lib/api.ts` with database or API calls. Signatures are already async and typed, so pages and components do not change. Add `'use cache'` and `cacheTag()` there so the admin panel can revalidate.
-- **Enquiries (Lead Management, SMTP)**: set `NEXT_PUBLIC_ENQUIRY_ENDPOINT`, or replace `submitEnquiry` in `src/lib/enquiries.ts` with a Server Action.
-- **SEO Management**: each page exports `metadata` or `generateMetadata`; posts already accept a per-post `seo` override.
-- **Site URL**: set `NEXT_PUBLIC_SITE_URL` for canonical URLs, the sitemap and social previews.
+Preview mode (Website settings) puts a small "Sample" mark on stand-in content. The sample testimonials are flagged as samples in the database; replace or remove them, then switch preview mode off.
 
 ## Motion
 
@@ -77,4 +151,4 @@ Animation tokens are in `src/lib/motion.ts`; CSS-driven hero intros, the preload
 
 ## Logo
 
-The logo files were cropped from the supplied brochure image, so they are low resolution. Replace `public/brand/aaliya-logo.png` and `aaliya-mark.png` (and `src/app/icon.png`, `apple-icon.png`) with the original artwork when it is available.
+The logo files were cropped from the supplied brochure image, so they are low resolution. Upload the original artwork under Website settings (logo and favicon), or replace `public/brand/aaliya-logo.png`, `aaliya-mark.png`, `icon.png` and `apple-icon.png`.

@@ -11,13 +11,20 @@ export type ImageAsset = {
   height: number;
 };
 
+/** Search-engine details a single entry may carry. Empty values fall back to the entry's own title and summary. */
+export type EntrySeo = { title?: string; description?: string; image?: ImageAsset | null };
+
 export type Service = {
   slug: string;
   index: string;
   title: string;
   summary: string;
+  /** Full description, one paragraph per item. Optional. */
+  description?: string[];
   items: string[];
   image: ImageAsset;
+  category?: string;
+  seo?: EntrySeo;
 };
 
 export type VisionStage = {
@@ -55,6 +62,9 @@ export type Testimonial = {
   context: string;
   /** True while this is stand-in copy awaiting real client feedback. */
   sample: boolean;
+  /** Shown only when the person agreed to it. */
+  image?: ImageAsset | null;
+  featured?: boolean;
 };
 
 export type Video = {
@@ -65,16 +75,42 @@ export type Video = {
   duration: string;
   /** YouTube video id. Null until a video is linked from the admin panel. */
   youtubeId: string | null;
+  /** Vimeo video id, when the video is hosted there. */
+  vimeoId?: string | null;
+  /** Address of an uploaded video file, when the video is hosted by the site. */
+  fileUrl?: string | null;
   poster: ImageAsset;
   featured?: boolean;
   sample: boolean;
 };
 
+/** One photograph in the Gallery page's photo section. */
+export type GalleryImage = {
+  id: string;
+  /** Caption, shown when the photograph is opened. May be empty. */
+  title: string;
+  /** The album it is filed under. May be empty. */
+  category: string;
+  image: ImageAsset;
+  sample: boolean;
+};
+
+/** A run of text inside a paragraph, with its formatting. A run whose text is "\n" is a line break. */
+export type Inline = { text: string; bold?: boolean; italic?: boolean; underline?: boolean; href?: string };
+
+export type TextAlign = "left" | "center" | "right";
+
+/**
+ * One block of an article. `text` is always the plain words; `inlines` is present
+ * only when part of the block is formatted (bold, a link and so on).
+ */
 export type ArticleBlock =
-  | { type: "p"; text: string }
-  | { type: "h2"; text: string }
-  | { type: "quote"; text: string }
-  | { type: "list"; items: string[] };
+  | { type: "p"; text: string; inlines?: Inline[]; align?: TextAlign }
+  | { type: "h2"; text: string; align?: TextAlign }
+  | { type: "h3"; text: string; align?: TextAlign }
+  | { type: "quote"; text: string; inlines?: Inline[] }
+  | { type: "list"; items: string[]; ordered?: boolean; rich?: Inline[][] }
+  | { type: "image"; image: ImageAsset; caption?: string };
 
 export type Post = {
   slug: string;
@@ -88,7 +124,9 @@ export type Post = {
   body: ArticleBlock[];
   featured?: boolean;
   sample: boolean;
-  seo?: { title?: string; description?: string };
+  /** Who wrote it. Empty means the center itself. */
+  author?: string;
+  seo?: EntrySeo;
 };
 
 export type PortfolioEntry = {
@@ -103,6 +141,9 @@ export type PortfolioEntry = {
   cover: ImageAsset;
   gallery: ImageAsset[];
   sample: boolean;
+  /** ISO date (YYYY-MM-DD) of the work, when one is recorded. */
+  date?: string;
+  seo?: EntrySeo;
 };
 
 export type Qualification = {
@@ -160,3 +201,68 @@ export type Reason = {
   /** Which small drawing stands for it. */
   icon: "shield" | "lock" | "flask" | "medal" | "sliders" | "lotus" | "people";
 };
+
+/* ------------------------------------------------------------------
+   Website settings and page content managed from the admin panel.
+   ------------------------------------------------------------------ */
+
+export type SocialLink = { label: string; href: string };
+
+/** Site-wide settings. The defaults are in src/content/site.ts; the admin panel overrides them. */
+export type SiteSettings = {
+  name: string;
+  shortName: string;
+  descriptor: string;
+  tagline: string;
+  description: string;
+  /** Public address of the site, without a trailing slash. */
+  url: string;
+  locale: string;
+  /** Preview mode: stand-in content carries a "Sample" mark. */
+  preview: boolean;
+  phone: { display: string; href: string };
+  whatsapp: { number: string; message: string };
+  email: string | null;
+  address: {
+    lines: string[];
+    city: string;
+    region: string;
+    country: string;
+    /** What the map searches for. */
+    mapQuery: string;
+    /** A Google Maps link to use instead of the search, when one is given. */
+    mapUrl?: string;
+  };
+  hours: { text: string; placeholder: boolean };
+  socials: SocialLink[];
+  vision: string;
+  /** The logo, when one has been uploaded. Otherwise the supplied artwork in /public/brand is used. */
+  logo?: ImageAsset | null;
+  /** The browser-tab icon, when one has been uploaded. */
+  favicon?: ImageAsset | null;
+  footer: { description: string };
+};
+
+export type Principle = { title: string; body: string };
+
+/** The words of the About page that the admin panel can change. Layout and photographs of the sections stay in code. */
+export type AboutContent = {
+  hero: { eyebrow: string; lead: string; lede: string };
+  practice: { heading: string; intro: string };
+  philosophy: { heading: string; principles: Principle[] };
+  values: { eyebrow: string; lede: string };
+};
+
+/** Search-engine details for one of the fixed pages. */
+export type PageSeo = {
+  title: string;
+  description: string;
+  keywords: string;
+  canonical: string;
+  ogTitle: string;
+  ogDescription: string;
+  ogImage: ImageAsset | null;
+  noIndex: boolean;
+};
+
+export type PageKey = "home" | "about" | "gallery" | "blogs" | "portfolio" | "contact";

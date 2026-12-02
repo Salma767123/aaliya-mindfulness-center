@@ -6,7 +6,7 @@ import gsap from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
 import { useLenis } from "lenis/react";
 import { motion, useInView, useMotionValue, useSpring } from "motion/react";
-import { mapLinkUrl, site } from "@/content/site";
+import { mapLinkUrl } from "@/content/site";
 import { EASE_OUT, VIEWPORT } from "@/lib/motion";
 import { useReducedMotion } from "@/lib/use-reduced-motion";
 import { parseHeading, plainHeading } from "@/lib/utils";
@@ -17,6 +17,7 @@ import { Button } from "@/components/ui/button";
 import { Eyebrow } from "@/components/ui/eyebrow";
 import { ArrowUpRight, ClockIcon, PhoneIcon, PinIcon } from "@/components/ui/icons";
 import { SampleTag } from "@/components/ui/sample-tag";
+import { useSite } from "./site-context";
 
 /* ------------------------------------------------------------------
    The closing invitation, as a consultation screen on a tablet.
@@ -103,6 +104,7 @@ export function CallToAction({
   body = "Reaching out is often the hardest part. Tell us a little about what you are looking for, and we will take it from there, in confidence.",
   journey = false,
 }: CallToActionProps) {
+  const site = useSite();
   const reduce = useReducedMotion();
   const lenis = useLenis();
   const place = useRef<HTMLDivElement>(null);
@@ -409,7 +411,7 @@ export function CallToAction({
                         <Detail
                           icon={<PinIcon className="size-[1.15rem]" />}
                           label="Visit"
-                          href={mapLinkUrl()}
+                          href={mapLinkUrl(site)}
                           action="Get directions"
                           external
                         >
@@ -507,6 +509,7 @@ function Detail({
  * of life: the pin bobs, the phone rings, the clock turns.
  */
 function PhoneInvitation({ heading, body }: { heading: string; body: string }) {
+  const site = useSite();
   const reduce = useReducedMotion();
   const ways = useRef<HTMLDivElement>(null);
   const waysInView = useInView(ways, { margin: "0px 0px -10% 0px" });
@@ -558,7 +561,7 @@ function PhoneInvitation({ heading, body }: { heading: string; body: string }) {
           <Stagger as="ul" stagger={0.14}>
             <Way
               label="Visit"
-              href={mapLinkUrl()}
+              href={mapLinkUrl(site)}
               action="Get directions"
               external
               icon={

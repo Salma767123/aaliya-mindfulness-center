@@ -1,26 +1,40 @@
 /**
- * Data access layer.
+ * Data access layer: the only place the public pages read content from.
  *
- * Phase 1 (this build) reads from the local content modules in src/content.
- * Phase 2 replaces the body of each function with a database or API call
- * (Next.js + Neon Postgres, managed from the admin panel). Pages and
- * components only ever import from here, so they do not need to change.
+ * Content lives in the database and is managed from the admin panel. Each
+ * function here reads published content, caches it, and tags the cache so that
+ * a change made in the admin panel refreshes it (see src/server/cache-tags.ts).
  *
- * Every function is async on purpose: the signatures already match what a
- * real data source will return. When these become real queries, add
- * `'use cache'` and `cacheTag(...)` here so the admin panel can revalidate.
+ * If no database is configured, or it cannot be reached, the site's built-in
+ * content in src/content is served instead, so a page is never left empty by a
+ * connection problem. In that case the result is kept only briefly, so the real
+ * content returns as soon as the database does.
  */
+import { cacheLife, cacheTag } from "next/cache";
+import { unstable_rethrow } from "next/navigation";
 import { approach, mindfulNotes, reasons, services, testimonials, therapist, values, visionStages } from "@/content/center";
+import { defaultAbout, defaultSeo, defaultSite } from "@/content/defaults";
+import { galleryAlbums, galleryPhotos } from "@/content/gallery";
 import { portfolio, portfolioCategories } from "@/content/portfolio";
 import { postCategories, posts } from "@/content/posts";
 import { videoCategories, videos } from "@/content/videos";
+import { TAGS } from "@/server/cache-tags";
+import * as queries from "@/server/content/queries";
+import { mergeSite } from "@/server/content/site";
+import { env, hasDatabase } from "@/server/env";
+import { describeError } from "@/server/errors";
 import type {
+  AboutContent,
   ApproachStep,
+  GalleryImage,
   MindfulNote,
+  PageKey,
+  PageSeo,
   PortfolioEntry,
   Post,
   Reason,
   Service,
+  SiteSettings,
   Testimonial,
   Therapist,
   Value,
@@ -28,56 +42,155 @@ import type {
   VisionStage,
 } from "@/types/content";
 
-export async function getServices(): Promise<Service[]> {
-  return services;
+/**
+ * Runs a database read. Without a database, or if the read fails, returns the
+ * built-in content and keeps that answer for a minute only.
+ */
+async function load<T>(read: () => Promise<T>, builtIn: () => T, life: "days" | "frequent" = "days"): Promise<T> {
+  if (!hasDatabase()) {
+    cacheLife("days");
+    return builtIn();
+  }
+  try {
+    const value = await read();
+    // "frequent" is for content that can appear by itself, without an edit: a scheduled article
+    if (life === "frequent") cacheLife({ stale: 300, revalidate: 600, expire: 60 * 60 * 24 * 30 });
+    else cacheLife("days");
+    return value;
+  } catch (error) {
+    unstable_rethrow(error);
+    console.error("[content] database read failed, serving built-in content:", describeError(error));
+    cacheLife("minutes");
+    return builtIn();
+  }
 }
 
+/** The same order the first video in a list of names appears in, without repeats. */
+function distinct(names: string[]): string[] {
+  return [...new Set(names.filter(Boolean))];
+}
+
+/* ------------------------------------------------------------------ site and pages */
+
+export async function getSite(): Promise<SiteSettings> {
+  "use cache";
+  cacheTag(TAGS.site);
+  return load(async () => mergeSite(await queries.readSiteSettings()), () => ({ ...defaultSite, url: env.siteUrl }));
+}
+
+export async function getPageSeo(key: PageKey): Promise<PageSeo> {
+  "use cache";
+  cacheTag(TAGS.seo);
+  return load(async () => (await queries.readPageSeo(key)) ?? defaultSeo[key], () => defaultSeo[key]);
+}
+
+export async function getAbout(): Promise<AboutContent> {
+  "use cache";
+  cacheTag(TAGS.blocks);
+  return load(async () => (await queries.readBlock<AboutContent>("about")) ?? defaultAbout, () => defaultAbout);
+}
+
+/* ------------------------------------------------------------------ single documents */
+
 export async function getReasons(): Promise<Reason[]> {
-  return reasons;
+  "use cache";
+  cacheTag(TAGS.blocks);
+  return load(async () => (await queries.readBlock<Reason[]>("reasons")) ?? reasons, () => reasons);
 }
 
 export async function getValues(): Promise<Value[]> {
-  return values;
+  "use cache";
+  cacheTag(TAGS.blocks);
+  return load(async () => (await queries.readBlock<Value[]>("values")) ?? values, () => values);
 }
 
 export async function getVisionStages(): Promise<VisionStage[]> {
-  return visionStages;
+  "use cache";
+  cacheTag(TAGS.blocks);
+  return load(async () => (await queries.readBlock<VisionStage[]>("vision")) ?? visionStages, () => visionStages);
 }
 
 export async function getApproach(): Promise<ApproachStep[]> {
-  return approach;
+  "use cache";
+  cacheTag(TAGS.blocks);
+  return load(async () => (await queries.readBlock<ApproachStep[]>("approach")) ?? approach, () => approach);
 }
 
 export async function getMindfulNotes(): Promise<MindfulNote[]> {
-  return mindfulNotes;
+  "use cache";
+  cacheTag(TAGS.blocks);
+  return load(async () => (await queries.readBlock<MindfulNote[]>("mindful_notes")) ?? mindfulNotes, () => mindfulNotes);
 }
 
 export async function getTherapist(): Promise<Therapist> {
-  return therapist;
+  "use cache";
+  cacheTag(TAGS.blocks);
+  return load(async () => (await queries.readBlock<Therapist>("therapist")) ?? therapist, () => therapist);
+}
+
+/* ------------------------------------------------------------------ collections */
+
+export async function getServices(): Promise<Service[]> {
+  "use cache";
+  cacheTag(TAGS.services);
+  return load(queries.listServices, () => services);
 }
 
 export async function getTestimonials(): Promise<Testimonial[]> {
-  return testimonials;
+  "use cache";
+  cacheTag(TAGS.testimonials);
+  return load(queries.listTestimonials, () => testimonials);
 }
 
 export async function getVideos(): Promise<Video[]> {
-  return videos;
+  "use cache";
+  cacheTag(TAGS.videos);
+  return load(queries.listVideos, () => videos);
 }
 
 export async function getVideoCategories(): Promise<string[]> {
-  return [...videoCategories];
+  "use cache";
+  cacheTag(TAGS.videos);
+  return load(async () => distinct((await queries.listVideos()).map((video) => video.category)), () => [...videoCategories]);
+}
+
+export async function getGalleryImages(): Promise<GalleryImage[]> {
+  "use cache";
+  cacheTag(TAGS.gallery);
+  return load(queries.listGalleryImages, () => galleryPhotos);
+}
+
+/** The albums that hold at least one published photograph, in the order they first appear. */
+export async function getGalleryAlbums(): Promise<string[]> {
+  "use cache";
+  cacheTag(TAGS.gallery);
+  return load(async () => distinct((await queries.listGalleryImages()).map((photo) => photo.category)), () => [...galleryAlbums]);
 }
 
 export async function getPosts(): Promise<Post[]> {
-  return [...posts].sort((a, b) => b.date.localeCompare(a.date));
+  "use cache";
+  cacheTag(TAGS.posts);
+  return load(queries.listPosts, () => [...posts].sort((a, b) => b.date.localeCompare(a.date)), "frequent");
 }
 
+/** The categories that have at least one published article, in their set order. */
 export async function getPostCategories(): Promise<string[]> {
-  return [...postCategories];
+  "use cache";
+  cacheTag(TAGS.posts);
+  return load(
+    async () => {
+      const [names, published] = await Promise.all([queries.listPostCategoryNames(), queries.listPosts()]);
+      const used = new Set(published.map((post) => post.category));
+      return [...names.filter((name) => used.has(name)), ...distinct([...used]).filter((name) => !names.includes(name))];
+    },
+    () => [...postCategories],
+    "frequent",
+  );
 }
 
 export async function getPost(slug: string): Promise<Post | null> {
-  return posts.find((post) => post.slug === slug) ?? null;
+  const all = await getPosts();
+  return all.find((post) => post.slug === slug) ?? null;
 }
 
 export async function getRelatedPosts(slug: string, limit = 3): Promise<Post[]> {
@@ -92,19 +205,25 @@ export async function getRelatedPosts(slug: string, limit = 3): Promise<Post[]> 
 }
 
 export async function getPortfolio(): Promise<PortfolioEntry[]> {
-  return portfolio;
+  "use cache";
+  cacheTag(TAGS.portfolio);
+  return load(queries.listPortfolio, () => portfolio);
 }
 
 export async function getPortfolioCategories(): Promise<string[]> {
-  return [...portfolioCategories];
+  "use cache";
+  cacheTag(TAGS.portfolio);
+  return load(async () => distinct((await queries.listPortfolio()).map((entry) => entry.category)), () => [...portfolioCategories]);
 }
 
 export async function getPortfolioEntry(slug: string): Promise<PortfolioEntry | null> {
-  return portfolio.find((entry) => entry.slug === slug) ?? null;
+  const all = await getPortfolio();
+  return all.find((entry) => entry.slug === slug) ?? null;
 }
 
 export async function getNextPortfolioEntry(slug: string): Promise<PortfolioEntry | null> {
-  const index = portfolio.findIndex((entry) => entry.slug === slug);
-  if (index === -1) return null;
-  return portfolio[(index + 1) % portfolio.length];
+  const all = await getPortfolio();
+  const index = all.findIndex((entry) => entry.slug === slug);
+  if (index === -1 || all.length < 2) return null;
+  return all[(index + 1) % all.length];
 }

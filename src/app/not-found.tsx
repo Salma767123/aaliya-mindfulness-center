@@ -1,6 +1,7 @@
 import type { CSSProperties } from "react";
 import type { Metadata } from "next";
 import { PageTransition } from "@/components/layout/page-transition";
+import { SiteShell } from "@/components/layout/site-shell";
 import { IntroHeading } from "@/components/motion/intro-heading";
 import { Button } from "@/components/ui/button";
 
@@ -10,6 +11,7 @@ export const metadata: Metadata = {
 
 export default function NotFound() {
   return (
+    <SiteShell>
     <PageTransition>
       <section className="relative grid min-h-svh place-items-center overflow-clip bg-paper py-40">
         {/* still-water rings */}
@@ -38,5 +40,6 @@ export default function NotFound() {
         </div>
       </section>
     </PageTransition>
+    </SiteShell>
   );
 }

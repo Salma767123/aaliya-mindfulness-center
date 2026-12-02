@@ -12,7 +12,7 @@ import {
 } from "react";
 import Image from "next/image";
 import { motion, useInView, useMotionValue, useSpring } from "motion/react";
-import { site } from "@/content/site";
+import { useSite } from "@/components/layout/site-context";
 import type { Testimonial } from "@/types/content";
 import { EASE_OUT } from "@/lib/motion";
 import { useReducedMotion } from "@/lib/use-reduced-motion";
@@ -64,6 +64,7 @@ function everyFewSeconds(onChange: () => void) {
 }
 
 export function Testimonials({ testimonials }: { testimonials: Testimonial[] }) {
+  const site = useSite();
   const reduce = useReducedMotion();
   const count = testimonials.length;
   const phone = useRef<HTMLDivElement>(null);

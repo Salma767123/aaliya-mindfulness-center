@@ -1,15 +1,21 @@
-import { site, whatsappUrl } from "@/content/site";
+"use client";
+
+import { whatsappUrl } from "@/content/site";
+import { useSite } from "./site-context";
 
 /**
  * A floating link to a WhatsApp chat with the center, in the bottom-right corner
  * of every page. It opens WhatsApp (the app on a phone, WhatsApp Web elsewhere)
  * with a first message already written; the number and the message are set in
- * content/site.ts. Styled in globals.css (.whatsapp).
+ * the admin panel (Website settings). Styled in globals.css (.whatsapp).
  */
 export function WhatsAppButton() {
+  const site = useSite();
+  // no number set: no button
+  if (!site.whatsapp.number) return null;
   return (
     <a
-      href={whatsappUrl()}
+      href={whatsappUrl(site)}
       target="_blank"
       rel="noopener noreferrer"
       aria-label={`Chat with ${site.name} on WhatsApp (opens in a new tab)`}

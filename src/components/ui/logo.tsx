@@ -1,5 +1,7 @@
+"use client";
+
 import Image from "next/image";
-import { site } from "@/content/site";
+import { useSite } from "@/components/layout/site-context";
 import { cn } from "@/lib/utils";
 
 /**
@@ -9,12 +11,15 @@ import { cn } from "@/lib/utils";
  * original vector or high-resolution files when they are available.
  */
 export function LogoLockup({ className, width = 190 }: { className?: string; width?: number }) {
+  const site = useSite();
+  // a logo uploaded in the admin panel replaces the supplied artwork
+  const logo = site.logo ?? { src: "/brand/aaliya-logo.png", width: 386, height: 417 };
   return (
     <Image
-      src="/brand/aaliya-logo.png"
+      src={logo.src}
       alt={site.name}
-      width={386}
-      height={417}
+      width={logo.width}
+      height={logo.height}
       sizes={`${width}px`}
       className={cn("h-auto", className)}
       style={{ width }}
@@ -24,6 +29,7 @@ export function LogoLockup({ className, width = 190 }: { className?: string; wid
 
 /** Emblem beside the name set in type, for the narrow header bar. */
 export function LogoInline({ className }: { className?: string }) {
+  const site = useSite();
   return (
     <span className={cn("flex items-center gap-3", className)}>
       <Image

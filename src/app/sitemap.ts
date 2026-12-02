@@ -1,9 +1,9 @@
 import type { MetadataRoute } from "next";
-import { getPortfolio, getPosts } from "@/lib/api";
-import { navigation, site } from "@/content/site";
+import { getPortfolio, getPosts, getSite } from "@/lib/api";
+import { navigation } from "@/content/site";
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
-  const [posts, portfolio] = await Promise.all([getPosts(), getPortfolio()]);
+  const [posts, portfolio, site] = await Promise.all([getPosts(), getPortfolio(), getSite()]);
 
   return [
     ...navigation.map((item) => ({

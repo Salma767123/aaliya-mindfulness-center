@@ -38,7 +38,8 @@ function opening(body: ArticleBlock[], length = 1400): Passage[] {
   let head: string | undefined;
   for (const block of body) {
     if (used >= length) break;
-    if (block.type === "h2") {
+    if (block.type === "image") continue;
+    if (block.type === "h2" || block.type === "h3") {
       head = block.text;
       continue;
     }

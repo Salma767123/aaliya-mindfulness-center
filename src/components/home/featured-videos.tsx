@@ -62,7 +62,7 @@ export function FeaturedVideos({ videos }: { videos: Video[] }) {
             <SplitHeading text={"Watch, pause, *reflect.*"} className="display-lg mt-6 text-ink" />
           </div>
           <Reveal delay={0.15}>
-            <Button href="/videos" variant="outline">
+            <Button href="/gallery#videos" variant="outline">
               All videos
             </Button>
           </Reveal>

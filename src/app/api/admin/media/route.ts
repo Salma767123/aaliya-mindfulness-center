@@ -1,0 +1,58 @@
+/**
+ *   GET  /api/admin/media?kind=image&q=&page=   the media library
+ *   POST /api/admin/media                        upload one file (multipart form: file, alt)
+ */
+import { and, desc, eq, ilike, or, sql, type SQL } from "drizzle-orm";
+import { adminRoute } from "@/server/admin-route";
+import { audit } from "@/server/audit";
+import { getDb, schema } from "@/server/db/client";
+import { HttpError, badRequest, invalid, ok } from "@/server/http";
+import { VIDEO_TYPES, imageLimitBytes, saveImage, saveVideo } from "@/server/media";
+import { assertStorage, storageMode } from "@/server/storage";
+
+const { media } = schema;
+
+export const GET = adminRoute(async ({ request }) => {
+  const query = request.nextUrl.searchParams;
+  const conditions: SQL[] = [];
+  const kind = query.get("kind");
+  if (kind === "image" || kind === "video") conditions.push(eq(media.kind, kind));
+  const search = (query.get("q") ?? "").trim().slice(0, 100);
+  if (search) {
+    const pattern = `%${search.replace(/[\\%_]/g, (character) => `\\${character}`)}%`;
+    conditions.push(or(ilike(media.originalName, pattern), ilike(media.alt, pattern))!);
+  }
+  const where = conditions.length ? and(...conditions) : undefined;
+  const pageSize = Math.min(60, Math.max(1, Number(query.get("pageSize")) || 24));
+  const page = Math.max(1, Number(query.get("page")) || 1);
+
+  const db = getDb();
+  const [{ total }] = await db.select({ total: sql<number>`count(*)::int` }).from(media).where(where);
+  const rows = await db
+    .select()
+    .from(media)
+    .where(where)
+    .orderBy(desc(media.createdAt))
+    .limit(pageSize)
+    .offset((page - 1) * pageSize);
+  return ok(rows, { meta: { total, page, pageSize, storage: storageMode(), imageLimit: imageLimitBytes() } });
+});
+
+export const POST = adminRoute(async ({ request, session }) => {
+  assertStorage();
+  const declared = Number(request.headers.get("content-length") ?? 0);
+  if (declared > 320 * 1024 * 1024) throw new HttpError(413, "too_large", "That file is too large.");
+  let form: FormData;
+  try {
+    form = await request.formData();
+  } catch {
+    throw badRequest("The upload could not be read. Please try again.");
+  }
+  const file = form.get("file");
+  if (!(file instanceof File)) throw invalid("Choose a file to upload.", { file: "No file was sent." });
+  const alt = typeof form.get("alt") === "string" ? String(form.get("alt")) : "";
+
+  const row = file.type in VIDEO_TYPES ? await saveVideo(file, session.user.id) : await saveImage(file, alt, session.user.id);
+  await audit(session.user.id, "uploaded", "media", row.id, row.kind);
+  return ok(row, { status: 201 });
+});

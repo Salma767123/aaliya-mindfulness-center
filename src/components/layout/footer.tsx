@@ -1,11 +1,12 @@
 import Link from "next/link";
 import { cacheLife } from "next/cache";
-import { getServices } from "@/lib/api";
-import { mapLinkUrl, navigation, site } from "@/content/site";
+import { getServices, getSite } from "@/lib/api";
+import { mapLinkUrl, navigation } from "@/content/site";
 import { Parallax } from "@/components/motion/parallax";
 import { Reveal } from "@/components/motion/reveal";
 import { PhoneIcon, PinIcon } from "@/components/ui/icons";
 import { LogoLockup } from "@/components/ui/logo";
+import { SocialIcon } from "@/components/ui/social-icons";
 import { BackToTop } from "./back-to-top";
 
 async function currentYear() {
@@ -15,7 +16,7 @@ async function currentYear() {
 }
 
 export async function Footer() {
-  const [services, year] = await Promise.all([getServices(), currentYear()]);
+  const [services, year, site] = await Promise.all([getServices(), currentYear(), getSite()]);
 
   return (
     <footer className="relative">
@@ -23,14 +24,19 @@ export async function Footer() {
           On a phone it is kept short: the logo beside the tagline, the two lists of links side by
           side, then the address with a button each for calling and for directions. */}
       <div className="bg-mist">
-        <div className="shell grid grid-cols-[2fr_3fr] gap-x-6 gap-y-9 py-12 sm:gap-x-10 sm:gap-y-14 sm:py-20 md:grid-cols-12 lg:py-28">
+        <div className="shell grid grid-cols-[2fr_3fr] gap-x-6 gap-y-8 py-10 sm:gap-x-10 sm:gap-y-10 sm:py-12 md:grid-cols-12 lg:py-14">
           <Reveal className="col-span-2 flex items-center gap-5 sm:block md:col-span-12 lg:col-span-4">
             <Link href="/" aria-label={`${site.name}, home`} className="inline-block flex-none">
               <LogoLockup width={176} className="max-sm:!w-[6.25rem]" />
             </Link>
-            <p className="max-w-xs font-display text-[1.25rem] leading-snug text-emerald-800 sm:mt-6 sm:text-2xl">
-              {site.tagline}
-            </p>
+            <div className="min-w-0">
+              <p className="max-w-xs font-display text-[1.25rem] leading-snug text-emerald-800 sm:mt-6 sm:text-2xl">
+                {site.tagline}
+              </p>
+              {site.footer.description ? (
+                <p className="mt-2.5 max-w-xs text-[0.92rem] leading-relaxed text-ink-soft sm:mt-4">{site.footer.description}</p>
+              ) : null}
+            </div>
           </Reveal>
 
           <Reveal className="md:col-span-3 lg:col-span-2" delay={0.05}>
@@ -87,7 +93,7 @@ export async function Footer() {
                   Call us
                 </a>
                 <a
-                  href={mapLinkUrl()}
+                  href={mapLinkUrl(site)}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="flex h-11 items-center justify-center gap-2 rounded-full border border-emerald-700/35 bg-white/60 text-[0.9rem] font-medium text-emerald-800 transition-colors duration-300 active:bg-white"
@@ -111,7 +117,7 @@ export async function Footer() {
               ) : null}
               <p className="max-sm:hidden">
                 <a
-                  href={mapLinkUrl()}
+                  href={mapLinkUrl(site)}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="tap link-line pb-0.5 text-emerald-700"
@@ -121,16 +127,18 @@ export async function Footer() {
               </p>
             </address>
             {site.socials.length > 0 ? (
-              <ul className="mt-6 flex flex-wrap gap-x-5 gap-y-2">
+              <ul className="mt-6 flex flex-wrap items-center gap-2.5">
                 {site.socials.map((social) => (
                   <li key={social.href}>
                     <a
                       href={social.href}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="tap link-line pb-0.5 text-[0.9rem] text-ink-soft"
+                      aria-label={social.label}
+                      title={social.label}
+                      className="grid size-11 place-items-center rounded-full border border-emerald-700/20 bg-white/70 text-emerald-800 transition-colors duration-300 hover:border-emerald-700/40 hover:bg-emerald-700 hover:text-white focus-visible:border-emerald-700/40 focus-visible:bg-emerald-700 focus-visible:text-white"
                     >
-                      {social.label}
+                      <SocialIcon name={social.label} className="size-[1.15rem]" />
                     </a>
                   </li>
                 ))}
@@ -142,7 +150,7 @@ export async function Footer() {
 
       {/* Dark base: the name, tone on tone, rising out of the edge of the page. */}
       <div className="grain overflow-hidden bg-emerald-950 text-emerald-100">
-        <div className="shell flex items-center justify-between gap-6 pt-8 text-[0.82rem] text-emerald-200/70 sm:pt-10">
+        <div className="shell flex items-center justify-between gap-6 pt-6 text-[0.82rem] text-emerald-200/70 sm:pt-7">
           <p className="max-w-[12.5rem] leading-relaxed sm:max-w-none">
             © {year} {site.name}. All rights reserved.
           </p>
