@@ -73,12 +73,8 @@ export type Video = {
   description: string;
   category: string;
   duration: string;
-  /** YouTube video id. Null until a video is linked from the admin panel. */
+  /** YouTube video id: videos are always YouTube links. Null until one is added in the admin panel. */
   youtubeId: string | null;
-  /** Vimeo video id, when the video is hosted there. */
-  vimeoId?: string | null;
-  /** Address of an uploaded video file, when the video is hosted by the site. */
-  fileUrl?: string | null;
   poster: ImageAsset;
   featured?: boolean;
   sample: boolean;

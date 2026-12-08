@@ -127,7 +127,7 @@ export function DashboardPage() {
       <div className="mb-6 space-y-3">
         {notices.storage === "unavailable" ? (
           <Notice tone="error" title="File storage is not connected">
-            Pictures and videos cannot be uploaded until a Blob store is added to the project in Vercel.
+            Pictures cannot be uploaded until a Blob store is added to the project in Vercel.
           </Notice>
         ) : null}
         {!notices.secretsReady ? (
@@ -181,7 +181,7 @@ export function DashboardPage() {
         <Link href="/admin/media" className="flex flex-col justify-center rounded-2xl border border-dashed border-ink/15 bg-white/60 p-5 text-ink-soft transition-colors hover:border-emerald-600 hover:text-emerald-800">
           <Icon name="image" className="size-6" />
           <span className="mt-3 font-display text-[1.02rem] font-semibold">Media library</span>
-          <span className="mt-1 text-[0.8rem]">Upload and manage pictures and videos</span>
+          <span className="mt-1 text-[0.8rem]">Upload and manage pictures</span>
         </Link>
       </div>
 

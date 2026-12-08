@@ -1,7 +1,7 @@
 /**
  * GET /media/<path>
  *
- * Serves uploaded files in local development, where they are kept in .data/uploads.
+ * Serves uploaded pictures in local development, where they are kept in .data/uploads.
  * In production uploads live in Blob storage and are served from there, so this
  * route finds nothing and answers 404.
  */
@@ -16,12 +16,9 @@ const TYPES: Record<string, string> = {
   jpeg: "image/jpeg",
   png: "image/png",
   webp: "image/webp",
-  mp4: "video/mp4",
-  webm: "video/webm",
-  mov: "video/quicktime",
 };
 
-export async function GET(request: NextRequest, context: { params: Promise<{ path: string[] }> }) {
+export async function GET(_request: NextRequest, context: { params: Promise<{ path: string[] }> }) {
   const { path } = await context.params;
   if (storageMode() !== "local") return new Response("Not found", { status: 404 });
   const key = path.join("/");
@@ -40,20 +37,12 @@ export async function GET(request: NextRequest, context: { params: Promise<{ pat
     return new Response("Not found", { status: 404 });
   }
 
-  const headers: Record<string, string> = {
-    "Content-Type": type,
-    "Cache-Control": "public, max-age=31536000, immutable",
-    "X-Content-Type-Options": "nosniff",
-    "Accept-Ranges": "bytes",
-  };
-  // a video player asks for the part it needs
-  const range = request.headers.get("range")?.match(/^bytes=(\d*)-(\d*)$/);
-  if (range && (range[1] || range[2])) {
-    const start = range[1] ? Number(range[1]) : Math.max(0, size - Number(range[2]));
-    const end = range[1] && range[2] ? Math.min(Number(range[2]), size - 1) : size - 1;
-    if (start > end || start >= size) return new Response(null, { status: 416, headers: { "Content-Range": `bytes */${size}` } });
-    const stream = Readable.toWeb(createReadStream(file, { start, end })) as ReadableStream;
-    return new Response(stream, { status: 206, headers: { ...headers, "Content-Range": `bytes ${start}-${end}/${size}`, "Content-Length": String(end - start + 1) } });
-  }
-  return new Response(Readable.toWeb(createReadStream(file)) as ReadableStream, { headers: { ...headers, "Content-Length": String(size) } });
+  return new Response(Readable.toWeb(createReadStream(file)) as ReadableStream, {
+    headers: {
+      "Content-Type": type,
+      "Content-Length": String(size),
+      "Cache-Control": "public, max-age=31536000, immutable",
+      "X-Content-Type-Options": "nosniff",
+    },
+  });
 }

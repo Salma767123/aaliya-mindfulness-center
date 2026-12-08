@@ -15,7 +15,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type FormEvent } from "react";
 import { cn } from "@/lib/utils";
 import { api, ApiError, messageOf } from "./api";
-import { DropZone, GalleryField, IMAGE_TYPES, ImageField, VideoFileField, toAsset, uploadImage } from "./media";
+import { DropZone, GalleryField, IMAGE_TYPES, ImageField, toAsset, uploadImage } from "./media";
 import { RESOURCES, StatusBadge, type FieldDef, type Filter, type Option, type ResourceConfig, type ResourceKey, type Row } from "./resource-config";
 import { RichTextEditor } from "./rich-text-editor";
 import { ActionBar, Badge, Button, Card, CardSection, EmptyState, Field, IconButton, Input, Loading, Notice, PageHeader, Pagination, Select, Switch, Textarea, useFeedback } from "./ui";
@@ -519,8 +519,6 @@ function Control({ field, id, value, error, lists, onChange }: ControlProps) {
       return <GalleryField value={Array.isArray(value) ? (value as never) : []} onChange={onChange} />;
     case "richtext":
       return <RichTextEditor value={value as never} onChange={onChange} invalid={invalid} />;
-    case "videofile":
-      return <VideoFileField value={String(value ?? "")} onChange={onChange} />;
     default: {
       const offered = field.suggest ? (lists[suggestKey(field.name)] ?? []) : [];
       return (

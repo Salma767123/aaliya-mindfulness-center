@@ -1,12 +1,13 @@
 "use client";
 
 /**
- * Pictures and videos in the admin panel: uploading, the library, the picker
- * that every image field opens, and the Media library page.
+ * Pictures in the admin panel: uploading, the library, the picker that every
+ * image field opens, and the Media library page.
+ *
+ * Only pictures are uploaded. A video is a YouTube link (Gallery, Videos).
  */
 import Image from "next/image";
 import { useCallback, useEffect, useRef, useState, type ChangeEvent, type DragEvent } from "react";
-import { slugify } from "@/lib/slug";
 import { cn } from "@/lib/utils";
 import type { ImageAsset } from "@/types/content";
 import { api, ApiError, messageOf } from "./api";
@@ -16,6 +17,7 @@ import { Badge, Button, Card, EmptyState, Field, IconButton, Input, Loading, Mod
 export type MediaItem = {
   id: string;
   url: string;
+  /** "video" only for a file left from when videos could be uploaded; it can be deleted, nothing more. */
   kind: "image" | "video";
   mime: string;
   size: number;
@@ -27,7 +29,6 @@ export type MediaItem = {
 };
 
 export const IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp", "image/avif", "image/gif", "image/heic", "image/heif"];
-const VIDEO_TYPES = ["video/mp4", "video/webm", "video/quicktime"];
 
 export function formatBytes(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
@@ -66,38 +67,12 @@ async function shrink(file: File, limit: number): Promise<File> {
 }
 
 export async function uploadImage(file: File, alt = "", limit = 4 * 1024 * 1024): Promise<MediaItem> {
+  if (file.type.startsWith("video/")) throw new ApiError(422, "invalid", "Videos are not uploaded here. Add the video's YouTube link under Gallery, Videos.");
   if (!IMAGE_TYPES.includes(file.type)) throw new ApiError(422, "invalid", "Upload a JPG, PNG or WebP image.");
   const ready = await shrink(file, limit);
   const form = new FormData();
   form.append("file", ready);
   form.append("alt", alt);
-  return (await api.upload<MediaItem>("/api/admin/media", form)).data;
-}
-
-/**
- * Sends a video. In local development it goes through the site's own server; on
- * Vercel it is sent straight to Blob storage (a serverless function cannot
- * receive a file that size) and then recorded.
- */
-export async function uploadVideo(file: File, onProgress?: (percent: number) => void): Promise<MediaItem> {
-  if (!VIDEO_TYPES.includes(file.type)) throw new ApiError(422, "invalid", "Upload an MP4 or WebM video.");
-  if (file.size > 300 * 1024 * 1024) throw new ApiError(413, "too_large", "That video is too large. The limit is 300 MB.");
-  const target = (await api.get<{ storage: string; pathname: string }>("/api/admin/media/register")).data;
-  if (target.storage === "blob") {
-    const { upload } = await import("@vercel/blob/client");
-    const extension = file.type === "video/webm" ? "webm" : file.type === "video/quicktime" ? "mov" : "mp4";
-    const name = `${slugify(file.name.replace(/\.[^.]+$/, "")).slice(0, 48) || "video"}-${Math.random().toString(36).slice(2, 10)}.${extension}`;
-    const blob = await upload(`${target.pathname}/${name}`, file, {
-      access: "public",
-      handleUploadUrl: "/api/admin/media/blob",
-      contentType: file.type,
-      multipart: file.size > 20 * 1024 * 1024,
-      onUploadProgress: (event) => onProgress?.(Math.round(event.percentage)),
-    });
-    return (await api.post<MediaItem>("/api/admin/media/register", { url: blob.url, originalName: file.name })).data;
-  }
-  const form = new FormData();
-  form.append("file", file);
   return (await api.upload<MediaItem>("/api/admin/media", form)).data;
 }
 
@@ -144,7 +119,8 @@ export function DropZone({ accept, multiple, busy, onFiles, hint }: { accept: st
 
 /* ------------------------------------------------------------------ library data */
 
-function useLibrary(kind: "image" | "video", pageSize: number, enabled = true) {
+/** `kind` "image" for the picture picker; "all" for the library page, which also lists any old video file. */
+function useLibrary(kind: "image" | "all", pageSize: number, enabled = true) {
   const [items, setItems] = useState<MediaItem[] | null>(null);
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
@@ -158,7 +134,7 @@ function useLibrary(kind: "image" | "video", pageSize: number, enabled = true) {
     const controller = new AbortController();
     const timer = window.setTimeout(() => {
       api
-        .get<MediaItem[]>(`/api/admin/media?kind=${kind}&page=${page}&pageSize=${pageSize}&q=${encodeURIComponent(search)}`, controller.signal)
+        .get<MediaItem[]>(`/api/admin/media?${kind === "image" ? "kind=image&" : ""}page=${page}&pageSize=${pageSize}&q=${encodeURIComponent(search)}`, controller.signal)
         .then((result) => {
           setItems(result.data);
           setTotal(Number(result.meta.total ?? 0));
@@ -341,49 +317,11 @@ export function GalleryField({ value, onChange, max = 24 }: { value: ImageAsset[
   );
 }
 
-/** A video file: upload one, or keep the address already set. */
-export function VideoFileField({ value, onChange }: { value: string; onChange: (value: string) => void }) {
-  const feedback = useFeedback();
-  const [busy, setBusy] = useState(false);
-  const [progress, setProgress] = useState(0);
-
-  async function add(files: File[]) {
-    const file = files[0];
-    if (!file) return;
-    setBusy(true);
-    setProgress(0);
-    try {
-      const item = await uploadVideo(file, setProgress);
-      onChange(item.url);
-      feedback.success("Video uploaded.");
-    } catch (failure) {
-      feedback.error(messageOf(failure));
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  return (
-    <div className="space-y-3">
-      {value ? (
-        <div className="overflow-hidden rounded-xl border border-ink/10 bg-ink">
-          <video src={value} controls preload="metadata" className="aspect-video w-full">
-            <track kind="captions" />
-          </video>
-        </div>
-      ) : null}
-      <DropZone accept={VIDEO_TYPES.join(",")} busy={busy} onFiles={add} hint={busy && progress ? `${progress}% sent` : "MP4 or WebM, up to 300 MB."} />
-      <Input value={value} onChange={(event) => onChange(event.target.value)} placeholder="Or paste the address of a video file (.mp4 or .webm)" aria-label="Video file address" />
-    </div>
-  );
-}
-
 /* ------------------------------------------------------------------ library page */
 
 export function MediaLibraryPage() {
   const feedback = useFeedback();
-  const [kind, setKind] = useState<"image" | "video">("image");
-  const library = useLibrary(kind, 24);
+  const library = useLibrary("all", 24);
   const [busy, setBusy] = useState(false);
   const [editing, setEditing] = useState<MediaItem | null>(null);
   const [alt, setAlt] = useState("");
@@ -394,8 +332,7 @@ export function MediaLibraryPage() {
     let done = 0;
     for (const file of files.slice(0, 12)) {
       try {
-        if (file.type.startsWith("video/")) await uploadVideo(file);
-        else await uploadImage(file, "", library.limit);
+        await uploadImage(file, "", library.limit);
         done++;
       } catch (failure) {
         feedback.error(`${file.name}: ${messageOf(failure)}`);
@@ -403,7 +340,7 @@ export function MediaLibraryPage() {
     }
     setBusy(false);
     if (done) {
-      feedback.success(done === 1 ? "File uploaded." : `${done} files uploaded.`);
+      feedback.success(done === 1 ? "Picture uploaded." : `${done} pictures uploaded.`);
       library.reload();
     }
   }
@@ -446,34 +383,18 @@ export function MediaLibraryPage() {
 
   return (
     <>
-      <PageHeader title="Media library" description="Every picture and video uploaded to the website. Files added here can be chosen from any picture field." crumbs={[{ label: "Media library" }]} />
+      <PageHeader title="Media library" description="Every picture uploaded to the website. Pictures added here can be chosen from any picture field. Videos are not uploaded: they are added as YouTube links under Gallery." crumbs={[{ label: "Media library" }]} />
       <DropZone
-        accept={[...IMAGE_TYPES, ...VIDEO_TYPES].join(",")}
+        accept={IMAGE_TYPES.join(",")}
         multiple
         busy={busy}
         onFiles={add}
-        hint={`Pictures: JPG, PNG or WebP, up to ${formatBytes(library.limit)} each. Videos: MP4 or WebM, up to 300 MB.`}
+        hint={`JPG, PNG or WebP, up to ${formatBytes(library.limit)} each. Large photos are resized for the web.`}
       />
 
       <Card className="mt-6">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-ink/8 px-5 py-3.5">
-          <div role="tablist" className="flex rounded-lg bg-mist p-1">
-            {(["image", "video"] as const).map((option) => (
-              <button
-                key={option}
-                role="tab"
-                type="button"
-                aria-selected={kind === option}
-                onClick={() => {
-                  setKind(option);
-                  library.setPage(1);
-                }}
-                className={cn("cursor-pointer rounded-md px-3.5 py-1.5 text-[0.86rem] font-medium transition-colors", kind === option ? "bg-white text-ink shadow-sm" : "text-ink-soft hover:text-ink")}
-              >
-                {option === "image" ? "Pictures" : "Videos"}
-              </button>
-            ))}
-          </div>
+          <p className="font-display text-[0.98rem] font-semibold text-ink">Pictures</p>
           <Input type="search" placeholder="Search by file name or description" value={library.search} onChange={(event) => library.setSearch(event.target.value)} className="h-9 w-full sm:w-72" aria-label="Search the library" />
         </div>
 
@@ -484,7 +405,7 @@ export function MediaLibraryPage() {
         ) : library.items === null ? (
           <Loading />
         ) : library.items.length === 0 ? (
-          <EmptyState icon={kind === "image" ? "image" : "video"} title={library.search ? "Nothing matches" : kind === "image" ? "No pictures yet" : "No videos yet"} body={library.search ? "Try a different word." : "Upload files above and they will appear here."} />
+          <EmptyState icon="image" title={library.search ? "Nothing matches" : "No pictures yet"} body={library.search ? "Try a different word." : "Upload pictures above and they will appear here."} />
         ) : (
           <ul className="grid grid-cols-2 gap-4 p-5 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6">
             {library.items.map((item) => (
@@ -501,7 +422,7 @@ export function MediaLibraryPage() {
                     {item.kind === "image" ? <Image src={item.url} alt={item.alt} fill sizes="220px" className="object-cover" /> : <Icon name="video" className="size-9 text-emerald-700" />}
                   </span>
                   <span className="block px-3 py-2">
-                    <span className="block truncate text-[0.8rem] font-medium text-ink">{item.originalName || (item.kind === "image" ? "Picture" : "Video")}</span>
+                    <span className="block truncate text-[0.8rem] font-medium text-ink">{item.originalName || (item.kind === "image" ? "Picture" : "Old video file")}</span>
                     <span className="mt-0.5 block text-[0.72rem] text-ink-mute">
                       {formatBytes(item.size)}
                       {item.width && item.height ? ` · ${item.width}×${item.height}` : ""}
@@ -543,9 +464,13 @@ export function MediaLibraryPage() {
                 // eslint-disable-next-line @next/next/no-img-element -- shown whole, at its own proportions
                 <img src={editing.url} alt={editing.alt} className="h-auto w-full" />
               ) : (
-                <video src={editing.url} controls preload="metadata" className="aspect-video w-full bg-ink">
-                  <track kind="captions" />
-                </video>
+                // a file from when videos could be uploaded: the website no longer plays it
+                <div className="grid aspect-video place-items-center p-5 text-center">
+                  <div>
+                    <Icon name="video" className="mx-auto size-9 text-emerald-700" />
+                    <p className="mt-3 text-[0.86rem] leading-relaxed text-ink-soft">An uploaded video file. Videos are YouTube links now, so the website does not use this file. You can delete it.</p>
+                  </div>
+                </div>
               )}
             </div>
             <div className="space-y-4">

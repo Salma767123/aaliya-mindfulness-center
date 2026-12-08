@@ -6,6 +6,9 @@
  * turns it the right way up and caps it at 2400px, so a phone photo of several
  * megabytes becomes a web-sized file. SVG is not accepted, because an SVG can
  * carry scripts.
+ *
+ * Only pictures are uploaded. A video is added to the Gallery as a YouTube link,
+ * so no video file ever passes through here.
  */
 import "server-only";
 import { eq, sql } from "drizzle-orm";
@@ -24,24 +27,17 @@ const MAX_EDGE = 2400;
 const PNG_KEEP_EDGE = 1600;
 const PNG_KEEP_BYTES = 1.5 * MB;
 
-export const VIDEO_TYPES: Record<string, string> = { "video/mp4": "mp4", "video/webm": "webm", "video/quicktime": "mov" };
-
 /** The largest picture this server accepts. Vercel cuts a request off at about 4.5 MB. */
 export function imageLimitBytes(): number {
   return env.isVercel ? 4 * MB : 12 * MB;
 }
 
-/** Videos go through this server only in local development; on Vercel the browser sends them straight to storage. */
-export const VIDEO_LIMIT_BYTES = 300 * MB;
-
-function folder(kind: "images" | "videos"): string {
+/** Where a new picture is kept: images/<year>/<month>/<name>-<random>.<extension>. */
+function storageKeyFor(originalName: string, extension: string): string {
   const now = new Date();
-  return `${kind}/${now.getUTCFullYear()}/${String(now.getUTCMonth() + 1).padStart(2, "0")}`;
-}
-
-export function storageKeyFor(kind: "images" | "videos", originalName: string, extension: string): string {
+  const folder = `images/${now.getUTCFullYear()}/${String(now.getUTCMonth() + 1).padStart(2, "0")}`;
   const base = slugify(originalName.replace(/\.[^.]+$/, "")).slice(0, 48) || "file";
-  return `${folder(kind)}/${base}-${randomToken(6).toLowerCase().replace(/[^a-z0-9]/g, "x")}.${extension}`;
+  return `${folder}/${base}-${randomToken(6).toLowerCase().replace(/[^a-z0-9]/g, "x")}.${extension}`;
 }
 
 export type ProcessedImage = { data: Buffer; mime: string; extension: string; width: number; height: number };
@@ -89,7 +85,7 @@ export async function saveImage(file: File, alt: string, adminId: string) {
     throw new HttpError(413, "too_large", `That picture is too large. The limit is ${Math.floor(imageLimitBytes() / MB)} MB.`, { file: "Too large." });
   }
   const image = await processImage(Buffer.from(await file.arrayBuffer()));
-  const stored = await putFile(storageKeyFor("images", file.name, image.extension), image.data, image.mime);
+  const stored = await putFile(storageKeyFor(file.name, image.extension), image.data, image.mime);
   const [row] = await getDb()
     .insert(schema.media)
     .values({
@@ -109,38 +105,12 @@ export async function saveImage(file: File, alt: string, adminId: string) {
   return row;
 }
 
-/** Local development only: stores a video that came through this server. */
-export async function saveVideo(file: File, adminId: string) {
-  const extension = VIDEO_TYPES[file.type];
-  if (!extension) throw invalid("Upload an MP4 or WebM video.", { file: "This kind of file is not accepted." });
-  if (file.size > VIDEO_LIMIT_BYTES) throw new HttpError(413, "too_large", "That video is too large. The limit is 300 MB.", { file: "Too large." });
-  const data = Buffer.from(await file.arrayBuffer());
-  // an MP4 or MOV carries "ftyp" at byte 4; a WebM starts with the EBML marker
-  const looksRight = extension === "webm" ? data.subarray(0, 4).equals(Buffer.from([0x1a, 0x45, 0xdf, 0xa3])) : data.subarray(4, 8).toString("latin1") === "ftyp";
-  if (!looksRight) throw invalid("That file is not a video we can use.", { file: "Not a readable video." });
-  const stored = await putFile(storageKeyFor("videos", file.name, extension), data, file.type);
-  const [row] = await getDb()
-    .insert(schema.media)
-    .values({
-      url: stored.url,
-      storageKey: stored.storageKey,
-      storage: stored.storage,
-      kind: "video",
-      mime: file.type,
-      size: data.length,
-      originalName: file.name.slice(0, 200),
-      uploadedBy: adminId,
-    })
-    .returning();
-  return row;
-}
-
 /** Where a file is used, so that deleting it does not leave a hole on a page. */
 export async function findUsage(url: string): Promise<string[]> {
   const pattern = `%${url.replace(/[\\%_]/g, (character) => `\\${character}`)}%`;
   const checks: Array<[string, ReturnType<typeof sql>]> = [
     ["a service", sql`select 1 from services where image::text like ${pattern} limit 1`],
-    ["a video", sql`select 1 from videos where poster::text like ${pattern} or source_url like ${pattern} limit 1`],
+    ["a video", sql`select 1 from videos where poster::text like ${pattern} limit 1`],
     ["a gallery photo", sql`select 1 from gallery_images where image::text like ${pattern} limit 1`],
     ["an article", sql`select 1 from posts where cover::text like ${pattern} or og_image::text like ${pattern} or content::text like ${pattern} limit 1`],
     ["a portfolio entry", sql`select 1 from portfolio_entries where cover::text like ${pattern} or gallery::text like ${pattern} limit 1`],

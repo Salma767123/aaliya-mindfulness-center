@@ -8,7 +8,7 @@ The website of Aaliya Mindfulness Center, Madurai, with the database, API and ad
 - Tailwind CSS 4, with design tokens in `src/app/globals.css`
 - Motion (`motion/react`) for scroll and interaction animation, Lenis for smooth scrolling
 - Postgres with Drizzle ORM; migrations in `drizzle/`
-- Vercel Blob for uploaded pictures and videos in production, local disk in development
+- Vercel Blob for uploaded pictures in production, local disk in development. Videos are YouTube links and are never uploaded
 - zod for request validation, nodemailer for email, sharp for image processing, Tiptap for the article editor
 
 > This Next.js version differs from older releases. Read `AGENTS.md` and the bundled docs in `node_modules/next/dist/docs/` before changing framework-level code.
@@ -72,11 +72,11 @@ A forgotten password is reset by email from `/admin/forgot`, or from a terminal 
 | Dashboard | Counts and recent enquiries, read from the database; notices about anything unfinished |
 | Enquiries | Requests from the contact form: search, filter by status and date, status, private notes |
 | Services, Portfolio | Create, edit, order, publish or hide, delete |
-| Gallery | One entry with a tab for each section of the Gallery page. Photos: add one or drop many at once, caption, album, order, publish or hide. Videos: YouTube or Vimeo link or an uploaded file, topic, featured |
+| Gallery | One entry with a tab for each section of the Gallery page. Photos: add one or drop many at once, caption, album, order, publish or hide. Videos: a YouTube link each (no file upload), topic, featured |
 | Blog articles, Blog categories | Rich-text articles with drafts, scheduling, categories and per-article SEO |
 | Testimonials | Published only when the person's permission is confirmed |
 | About page, Home page | The text of the About page and of the home page sections |
-| Media library | Uploaded pictures and videos, with where each one is used |
+| Media library | Uploaded pictures, with where each one is used |
 | SEO | Title, description and share picture for each page |
 | Website settings | Name, contact details, opening hours, social links, logo, favicon, preview mode |
 | Email settings | SMTP details, connection test and test email |
@@ -104,7 +104,7 @@ All responses share one shape: `{ ok: true, data, meta? }` or `{ ok: false, erro
 - Sign-in, setup, password reset and the contact form are rate limited (in the database, so limits hold across serverless instances).
 - The SMTP password is encrypted with AES-256-GCM using a key derived from `APP_SECRET`, and is never returned by any API.
 - Enquiries and their notes are reachable only through the admin API. An enquiry is saved before any email is attempted, so a mail failure never loses it.
-- Uploads are checked by content, not by file name; pictures are re-encoded, and SVG is refused.
+- Only pictures can be uploaded. They are checked by content, not by file name, and re-encoded; SVG and video files are refused.
 - Article text is stored as structured data and rendered without raw HTML.
 - Changes made in the admin panel are recorded in `audit_log`.
 

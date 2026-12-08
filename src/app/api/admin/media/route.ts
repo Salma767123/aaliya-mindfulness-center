@@ -1,13 +1,15 @@
 /**
  *   GET  /api/admin/media?kind=image&q=&page=   the media library
- *   POST /api/admin/media                        upload one file (multipart form: file, alt)
+ *   POST /api/admin/media                        upload one picture (multipart form: file, alt)
+ *
+ * Pictures only. Videos are YouTube links (Gallery, Videos), never uploaded files.
  */
 import { and, desc, eq, ilike, or, sql, type SQL } from "drizzle-orm";
 import { adminRoute } from "@/server/admin-route";
 import { audit } from "@/server/audit";
 import { getDb, schema } from "@/server/db/client";
 import { HttpError, badRequest, invalid, ok } from "@/server/http";
-import { VIDEO_TYPES, imageLimitBytes, saveImage, saveVideo } from "@/server/media";
+import { imageLimitBytes, saveImage } from "@/server/media";
 import { assertStorage, storageMode } from "@/server/storage";
 
 const { media } = schema;
@@ -41,7 +43,10 @@ export const GET = adminRoute(async ({ request }) => {
 export const POST = adminRoute(async ({ request, session }) => {
   assertStorage();
   const declared = Number(request.headers.get("content-length") ?? 0);
-  if (declared > 320 * 1024 * 1024) throw new HttpError(413, "too_large", "That file is too large.");
+  // refused before the body is read: a picture, plus the little the form adds around it
+  if (declared > imageLimitBytes() + 1024 * 1024) {
+    throw new HttpError(413, "too_large", `That file is too large. The limit is ${Math.floor(imageLimitBytes() / (1024 * 1024))} MB.`, { file: "Too large." });
+  }
   let form: FormData;
   try {
     form = await request.formData();
@@ -52,7 +57,10 @@ export const POST = adminRoute(async ({ request, session }) => {
   if (!(file instanceof File)) throw invalid("Choose a file to upload.", { file: "No file was sent." });
   const alt = typeof form.get("alt") === "string" ? String(form.get("alt")) : "";
 
-  const row = file.type in VIDEO_TYPES ? await saveVideo(file, session.user.id) : await saveImage(file, alt, session.user.id);
+  if (file.type.startsWith("video/")) {
+    throw invalid("Videos are not uploaded here. Add the video's YouTube link under Gallery, Videos.", { file: "Video files are not accepted." });
+  }
+  const row = await saveImage(file, alt, session.user.id);
   await audit(session.user.id, "uploaded", "media", row.id, row.kind);
   return ok(row, { status: 201 });
 });

@@ -107,6 +107,7 @@ export const media = pgTable(
     /** Where the storage driver keeps it, for deletion. */
     storageKey: text("storage_key").notNull(),
     storage: text("storage").$type<"local" | "blob">().notNull(),
+    /** Only pictures are uploaded now. "video" is a file left from when videos could be uploaded too. */
     kind: text("kind").$type<"image" | "video">().notNull(),
     mime: text("mime").notNull(),
     size: integer("size").notNull(),
@@ -158,8 +159,9 @@ export const videos = pgTable(
     category: text("category").notNull().default(""),
     /** As shown on the tile, e.g. "12:40". */
     duration: text("duration").notNull().default(""),
-    sourceType: text("source_type").$type<"youtube" | "vimeo" | "file" | "none">().notNull().default("none"),
-    /** A YouTube or Vimeo link, or the address of an uploaded file. */
+    /** Videos are YouTube links only. "none" until one is added: the entry then shows its poster. */
+    sourceType: text("source_type").$type<"youtube" | "none">().notNull().default("none"),
+    /** The YouTube link. Empty while `sourceType` is "none". */
     sourceUrl: text("source_url").notNull().default(""),
     poster: image("poster"),
     isFeatured: boolean("is_featured").notNull().default(false),

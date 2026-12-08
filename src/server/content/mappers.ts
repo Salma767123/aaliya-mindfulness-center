@@ -38,13 +38,6 @@ export function youtubeId(input: string): string | null {
   return match ? match[1] : null;
 }
 
-export function vimeoId(input: string): string | null {
-  const value = input.trim();
-  if (/^\d{6,12}$/.test(value)) return value;
-  const match = value.match(/vimeo\.com\/(?:video\/|channels\/[\w-]+\/|groups\/[\w-]+\/videos\/)?(\d{6,12})/i);
-  return match ? match[1] : null;
-}
-
 export function toService(row: Row<"services">, position: number): Service {
   const seo = { title: row.seoTitle || undefined, description: row.seoDescription || undefined };
   return {
@@ -68,8 +61,6 @@ export function toVideo(row: Row<"videos">): Video {
     category: row.category,
     duration: row.duration,
     youtubeId: row.sourceType === "youtube" ? youtubeId(row.sourceUrl) : null,
-    vimeoId: row.sourceType === "vimeo" ? vimeoId(row.sourceUrl) : null,
-    fileUrl: row.sourceType === "file" && row.sourceUrl ? row.sourceUrl : null,
     poster: row.poster ?? PLACEHOLDER_IMAGE,
     featured: row.isFeatured || undefined,
     sample: row.sample,

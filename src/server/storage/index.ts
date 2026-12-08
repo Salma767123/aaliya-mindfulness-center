@@ -11,7 +11,7 @@
 import "server-only";
 import { mkdir, unlink, writeFile } from "node:fs/promises";
 import { dirname, join, normalize, sep } from "node:path";
-import { del, head, put } from "@vercel/blob";
+import { del, put } from "@vercel/blob";
 import { env } from "../env";
 import { HttpError } from "../http";
 
@@ -62,16 +62,5 @@ export async function removeFile(storage: "local" | "blob", storageKey: string, 
   } catch (error) {
     // The record is removed either way; a file that is already gone is not a failure.
     console.error("[storage] could not remove file:", error instanceof Error ? error.name : "unknown");
-  }
-}
-
-/** Facts about a file the browser uploaded straight to Blob, checked with the store itself. */
-export async function inspectBlob(url: string): Promise<{ url: string; pathname: string; contentType: string; size: number } | null> {
-  if (!env.blobToken) return null;
-  try {
-    const blob = await head(url, { token: env.blobToken });
-    return { url: blob.url, pathname: blob.pathname, contentType: blob.contentType, size: blob.size };
-  } catch {
-    return null;
   }
 }

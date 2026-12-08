@@ -22,7 +22,7 @@ export type Option = { value: string; label: string };
 export type FieldDef = {
   name: string;
   label: string;
-  type: "text" | "textarea" | "slug" | "select" | "switch" | "number" | "datetime" | "date" | "lines" | "image" | "gallery" | "richtext" | "videofile";
+  type: "text" | "textarea" | "slug" | "select" | "switch" | "number" | "datetime" | "date" | "lines" | "image" | "gallery" | "richtext";
   hint?: string;
   required?: boolean;
   /** Character guide shown as "12 / 70". */
@@ -274,7 +274,7 @@ const videos: ResourceConfig = {
   path: "/admin/gallery/videos",
   singular: "video",
   plural: "Gallery videos",
-  description: "The Videos section of the Gallery page: talks and guided practices. A video can be a YouTube or Vimeo link, or a file you upload.",
+  description: "The Videos section of the Gallery page: talks and guided practices. Each video is a YouTube link.",
   icon: "video",
   titleField: "title",
   ordered: true,
@@ -282,7 +282,7 @@ const videos: ResourceConfig = {
   hasFeatured: true,
   group: GALLERY_GROUP,
   searchPlaceholder: "Search videos",
-  emptyBody: "Add a video with a YouTube or Vimeo link, or upload a file.",
+  emptyBody: "Add a video by pasting its YouTube link.",
   publicUrl: () => "/gallery#videos",
   filters: [STATUS_FILTER, FEATURED_FILTER],
   columns: [
@@ -291,8 +291,7 @@ const videos: ResourceConfig = {
       key: "source",
       label: "Source",
       className: "hidden md:table-cell",
-      render: (row) =>
-        row.sourceType === "none" ? <Badge tone="amber">No video linked</Badge> : <Badge tone="grey">{{ youtube: "YouTube", vimeo: "Vimeo", file: "Uploaded file" }[row.sourceType as "youtube"]}</Badge>,
+      render: (row) => (row.sourceType === "youtube" ? <Badge tone="grey">YouTube</Badge> : <Badge tone="amber">No video linked</Badge>),
     },
     { key: "duration", label: "Length", className: "hidden lg:table-cell", render: (row) => muted(row.duration) },
   ],
@@ -303,7 +302,6 @@ const videos: ResourceConfig = {
     body: "",
     category: "",
     duration: "",
-    sourceType: "youtube",
     sourceUrl: "",
     poster: null,
     isFeatured: false,
@@ -322,22 +320,10 @@ const videos: ResourceConfig = {
       ],
     },
     {
-      title: "Where the video is",
+      title: "YouTube video",
+      description: "Videos are played from YouTube. Upload the video to YouTube first, then paste its link here.",
       fields: [
-        {
-          name: "sourceType",
-          label: "Source",
-          type: "select",
-          options: [
-            { value: "youtube", label: "YouTube link" },
-            { value: "vimeo", label: "Vimeo link" },
-            { value: "file", label: "A file I upload" },
-            { value: "none", label: "No video yet (shows the poster only)" },
-          ],
-        },
-        { name: "sourceUrl", label: "YouTube link", type: "text", placeholder: "https://www.youtube.com/watch?v=...", showIf: (values) => values.sourceType === "youtube", hint: "Paste the address of the video from YouTube." },
-        { name: "sourceUrl", label: "Vimeo link", type: "text", placeholder: "https://vimeo.com/...", showIf: (values) => values.sourceType === "vimeo", hint: "Paste the address of the video from Vimeo." },
-        { name: "sourceUrl", label: "Video file", type: "videofile", showIf: (values) => values.sourceType === "file" },
+        { name: "sourceUrl", label: "YouTube link", type: "text", placeholder: "https://www.youtube.com/watch?v=...", hint: "Leave this empty until the video is on YouTube: the entry then shows its poster only." },
         { name: "duration", label: "Length", type: "text", placeholder: "12:40", hint: "Shown on the video's tile." },
       ],
     },

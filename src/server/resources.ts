@@ -17,7 +17,7 @@ import { z } from "zod";
 import { cleanDoc, docText, safeHref, safeImageSrc } from "@/lib/rich-text";
 import { SLUG_PATTERN } from "@/lib/slug";
 import { TAGS } from "./cache-tags";
-import { vimeoId, youtubeId } from "./content/mappers";
+import { youtubeId } from "./content/mappers";
 import { getDb, schema } from "./db/client";
 import { invalid } from "./http";
 
@@ -180,7 +180,7 @@ const videosResource: Resource = {
     body: longText(10000),
     category: text(80),
     duration: text(12),
-    sourceType: z.enum(["youtube", "vimeo", "file", "none"]),
+    // a YouTube link, or empty. `source_type` is not taken from the request: it follows from this (see prepare)
     sourceUrl: text(2048),
     poster: imageSchema,
     isFeatured: z.boolean(),
@@ -196,7 +196,6 @@ const videosResource: Resource = {
     body: "",
     category: "",
     duration: "",
-    sourceType: "none",
     sourceUrl: "",
     poster: null,
     isFeatured: false,
@@ -217,14 +216,18 @@ const videosResource: Resource = {
   ordered: true,
   tags: [TAGS.videos],
   title: (row) => row.title,
-  prepare(change, next) {
-    const url = String(next.sourceUrl ?? "");
-    if (next.sourceType === "youtube" && !youtubeId(url)) throw invalid("Please check the video link.", { sourceUrl: "This is not a YouTube link or video id." });
-    if (next.sourceType === "vimeo" && !vimeoId(url)) throw invalid("Please check the video link.", { sourceUrl: "This is not a Vimeo link or video id." });
-    if (next.sourceType === "file" && (!safeImageSrc(url) || !/\.(mp4|webm|mov|m4v)(\?|$)/i.test(url))) {
-      throw invalid("Please check the video file.", { sourceUrl: "Upload a video file, or paste the address of an .mp4 or .webm file." });
+  prepare(change, next, existing) {
+    // Videos are YouTube links only: nothing is uploaded, and no other site is embedded.
+    // An entry kept from before that rule (a Vimeo link or an uploaded file) loses its
+    // source the next time it is saved, unless a YouTube link is given in the same request.
+    const kept = existing && change.sourceUrl === undefined;
+    const url = kept && existing.sourceType !== "youtube" ? "" : String(next.sourceUrl ?? "").trim();
+    if (url && !youtubeId(url)) {
+      throw invalid("Please check the video link.", { sourceUrl: "This is not a YouTube link. Paste the address of the video from YouTube." });
     }
-    if (next.sourceType === "none") change.sourceUrl = "";
+    const sourceType = url ? "youtube" : "none";
+    if (!existing || existing.sourceType !== sourceType) change.sourceType = sourceType;
+    if (!existing || existing.sourceUrl !== url) change.sourceUrl = url;
     if (next.status === "published" && !next.publishedAt) change.publishedAt = new Date();
   },
 };
